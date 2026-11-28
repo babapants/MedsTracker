@@ -1,0 +1,6 @@
+{
+  "appId": "com.stuart.medtrack",
+  "appName": "MedTrack",
+  "webDir": "www",
+  "android": { "allowMixedContent": false }
+}

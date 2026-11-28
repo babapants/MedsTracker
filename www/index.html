@@ -1,0 +1,2499 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#0f766e">
+    <meta name="mobile-web-app-capable" content="yes">
+    <title>MedTrack — Medication & Alarm Tracker</title>
+    <style>
+        /* ==========================================================================
+           1. CSS VARIABLES & ANDROID WEBVIEW RESET (ZERO EXTERNAL DEPENDENCIES)
+           ========================================================================== */
+        :root {
+            --bg-app: #f1f5f9;
+            --bg-surface: #ffffff;
+            --bg-surface-alt: #f8fafc;
+            --text-primary: #0f172a;
+            --text-secondary: #475569;
+            --text-muted: #64748b;
+            --border-color: #e2e8f0;
+            --border-strong: #cbd5e1;
+
+            --brand-50: #f0fdfa;
+            --brand-100: #ccfbf1;
+            --brand-500: #14b8a6;
+            --brand-600: #0d9488;
+            --brand-700: #0f766e;
+            --brand-800: #115e59;
+
+            --green-50: #ecfdf5;
+            --green-100: #d1fae5;
+            --green-500: #10b981;
+            --green-700: #047857;
+            --green-800: #065f46;
+
+            --amber-50: #fffbeb;
+            --amber-100: #fef3c7;
+            --amber-500: #f59e0b;
+            --amber-700: #b45309;
+            --amber-800: #92400e;
+
+            --red-50: #fef2f2;
+            --red-100: #fee2e2;
+            --red-500: #ef4444;
+            --red-700: #b91c1c;
+            --red-800: #991b1b;
+
+            --indigo-50: #eef2ff;
+            --indigo-100: #e0e7ff;
+            --indigo-600: #4f46e5;
+            --indigo-800: #3730a3;
+
+            --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+            --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
+            --shadow-lg: 0 12px 28px rgba(15, 23, 42, 0.18);
+
+            --safe-top: env(safe-area-inset-top, 0px);
+            --safe-bottom: env(safe-area-inset-bottom, 0px);
+            --radius-md: 12px;
+            --radius-lg: 16px;
+            --radius-xl: 20px;
+        }
+
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --bg-app: #0b1120;
+                --bg-surface: #1e293b;
+                --bg-surface-alt: #162032;
+                --text-primary: #f8fafc;
+                --text-secondary: #cbd5e1;
+                --text-muted: #94a3b8;
+                --border-color: #334155;
+                --border-strong: #475569;
+
+                --brand-50: #134e4a;
+                --brand-100: #115e59;
+                --brand-500: #2dd4bf;
+                --brand-600: #14b8a6;
+                --brand-700: #0d9488;
+                --brand-800: #99f6e4;
+
+                --green-50: #064e3b;
+                --green-100: #065f46;
+                --green-700: #34d399;
+                --green-800: #a7f3d0;
+
+                --amber-50: #78350f;
+                --amber-100: #92400e;
+                --amber-700: #fbbf24;
+                --amber-800: #fde68a;
+
+                --red-50: #7f1d1d;
+                --red-100: #991b1b;
+                --red-700: #f87171;
+                --red-800: #fecaca;
+
+                --indigo-50: #312e81;
+                --indigo-100: #3730a3;
+                --indigo-600: #818cf8;
+                --indigo-800: #c7d2fe;
+            }
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            width: 100%;
+            min-height: 100vh;
+            background-color: var(--bg-app);
+            color: var(--text-primary);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            line-height: 1.45;
+            overflow-x: hidden;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* Prevent accidental text selection on UI controls inside Android WebView */
+        button, nav, header, .no-select {
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        input, select, textarea {
+            font-family: inherit;
+            font-size: 16px; /* Prevents auto-zoom on mobile inputs */
+            color: var(--text-primary);
+            background-color: var(--bg-surface);
+        }
+
+        /* ==========================================================================
+           2. LAYOUT & HEADER
+           ========================================================================== */
+        .app-header {
+            position: sticky;
+            top: 0;
+            z-index: 30;
+            background-color: var(--bg-surface);
+            border-bottom: 1px solid var(--border-color);
+            padding-top: calc(10px + var(--safe-top));
+            padding-bottom: 10px;
+            padding-left: 16px;
+            padding-right: 16px;
+            box-shadow: var(--shadow-sm);
+        }
+
+        .header-inner {
+            max-width: 760px;
+            margin: 0 auto;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        .brand-wrap {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-width: 0;
+        }
+
+        .brand-logo {
+            width: 40px;
+            height: 40px;
+            border-radius: 12px;
+            background: linear-gradient(135deg, #0d9488, #0f766e);
+            color: #ffffff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            box-shadow: 0 2px 6px rgba(13, 148, 136, 0.35);
+        }
+
+        .brand-title {
+            font-size: 1.15rem;
+            font-weight: 800;
+            letter-spacing: -0.02em;
+            line-height: 1.1;
+        }
+
+        .live-clock {
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            margin-top: 2px;
+            white-space: nowrap;
+        }
+
+        .header-actions {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-shrink: 0;
+        }
+
+        /* ==========================================================================
+           3. TOUCH-FRIENDLY BUTTONS (MIN 44PX TAP TARGETS)
+           ========================================================================== */
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            min-height: 44px;
+            padding: 8px 14px;
+            border-radius: var(--radius-md);
+            font-size: 0.85rem;
+            font-weight: 700;
+            border: 1px solid transparent;
+            cursor: pointer;
+            transition: transform 0.08s ease, opacity 0.15s ease, background-color 0.15s ease;
+            text-decoration: none;
+        }
+
+        .btn:active {
+            transform: scale(0.97);
+        }
+
+        .btn-sm {
+            min-height: 38px;
+            padding: 6px 12px;
+            font-size: 0.8rem;
+        }
+
+        .btn-primary {
+            background-color: var(--brand-600);
+            color: #ffffff;
+            box-shadow: 0 2px 5px rgba(13, 148, 136, 0.25);
+        }
+
+        .btn-primary:hover {
+            background-color: var(--brand-700);
+        }
+
+        .btn-secondary {
+            background-color: var(--bg-surface-alt);
+            color: var(--text-primary);
+            border-color: var(--border-strong);
+        }
+
+        .btn-amber {
+            background-color: var(--amber-50);
+            color: var(--amber-800);
+            border-color: var(--amber-500);
+        }
+
+        .btn-green {
+            background-color: #059669;
+            color: #ffffff;
+            box-shadow: 0 2px 5px rgba(5, 150, 105, 0.25);
+        }
+
+        .btn-indigo {
+            background-color: var(--indigo-50);
+            color: var(--indigo-800);
+            border-color: var(--indigo-600);
+        }
+
+        .btn-danger {
+            background-color: var(--red-50);
+            color: var(--red-800);
+            border-color: var(--red-500);
+        }
+
+        .sound-badge-on {
+            background-color: var(--green-50);
+            color: var(--green-800);
+            border-color: var(--green-500);
+        }
+
+        .sound-badge-off {
+            background-color: var(--bg-surface-alt);
+            color: var(--text-muted);
+            border-color: var(--border-strong);
+        }
+
+        /* ==========================================================================
+           4. MAIN CONTAINER & BOTTOM NAVIGATION BAR (ANDROID APP STYLE)
+           ========================================================================== */
+        .main-content {
+            max-width: 760px;
+            margin: 0 auto;
+            padding: 16px 16px calc(92px + var(--safe-bottom)) 16px;
+        }
+
+        .bottom-nav {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            z-index: 30;
+            background-color: var(--bg-surface);
+            border-top: 1px solid var(--border-color);
+            padding-top: 6px;
+            padding-bottom: calc(6px + var(--safe-bottom));
+            padding-left: 12px;
+            padding-right: 12px;
+            box-shadow: 0 -2px 10px rgba(15, 23, 42, 0.06);
+        }
+
+        .bottom-nav-inner {
+            max-width: 760px;
+            margin: 0 auto;
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 6px;
+        }
+
+        .nav-tab {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 3px;
+            min-height: 52px;
+            border-radius: var(--radius-md);
+            background: transparent;
+            border: none;
+            color: var(--text-muted);
+            font-size: 0.75rem;
+            font-weight: 700;
+            cursor: pointer;
+            position: relative;
+        }
+
+        .nav-tab.active {
+            color: var(--brand-600);
+            background-color: var(--brand-50);
+        }
+
+        .nav-badge {
+            position: absolute;
+            top: 4px;
+            right: calc(50% - 22px);
+            background-color: var(--brand-600);
+            color: #ffffff;
+            font-size: 0.65rem;
+            font-weight: 800;
+            padding: 1px 6px;
+            border-radius: 999px;
+            min-width: 18px;
+            text-align: center;
+        }
+
+        /* ==========================================================================
+           5. CARDS, SUMMARY BAR & SCHEDULE ITEMS
+           ========================================================================== */
+        .view-section {
+            display: none;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .view-section.active {
+            display: flex;
+        }
+
+        .card {
+            background-color: var(--bg-surface);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-lg);
+            padding: 16px;
+            box-shadow: var(--shadow-sm);
+        }
+
+        .summary-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+        }
+
+        .stat-box {
+            background-color: var(--bg-surface);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-lg);
+            padding: 12px;
+            text-align: center;
+            box-shadow: var(--shadow-sm);
+        }
+
+        .stat-label {
+            font-size: 0.7rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--text-muted);
+        }
+
+        .stat-value {
+            font-size: 1.45rem;
+            font-weight: 800;
+            margin-top: 2px;
+            color: var(--text-primary);
+        }
+
+        .progress-track {
+            width: 100%;
+            height: 8px;
+            background-color: var(--border-color);
+            border-radius: 999px;
+            overflow: hidden;
+            margin-top: 10px;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #0d9488, #10b981);
+            border-radius: 999px;
+            transition: width 0.35s ease;
+        }
+
+        .section-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .section-title {
+            font-size: 1.05rem;
+            font-weight: 800;
+            color: var(--text-primary);
+        }
+
+        .section-subtitle {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+        }
+
+        /* Dose Cards Color-Coding */
+        .dose-card {
+            background-color: var(--bg-surface);
+            border: 1.5px solid var(--border-color);
+            border-radius: var(--radius-lg);
+            padding: 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            box-shadow: var(--shadow-sm);
+        }
+
+        .dose-card.state-taken {
+            background-color: var(--green-50);
+            border-color: var(--green-500);
+        }
+
+        .dose-card.state-due-soon {
+            background-color: var(--amber-50);
+            border-color: var(--amber-500);
+        }
+
+        .dose-card.state-overdue {
+            background-color: var(--red-50);
+            border-color: var(--red-500);
+        }
+
+        .dose-card.state-skipped {
+            opacity: 0.78;
+            background-color: var(--bg-surface-alt);
+        }
+
+        .dose-top {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .time-pill {
+            padding: 6px 10px;
+            border-radius: 10px;
+            background-color: var(--bg-surface);
+            border: 1px solid var(--border-strong);
+            font-size: 0.85rem;
+            font-weight: 800;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        .dose-info {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .dose-name-row {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+
+        .dose-name {
+            font-size: 1rem;
+            font-weight: 800;
+        }
+
+        .dosage-tag {
+            font-size: 0.75rem;
+            font-weight: 700;
+            padding: 2px 8px;
+            border-radius: 6px;
+            background-color: var(--brand-50);
+            color: var(--brand-800);
+            border: 1px solid var(--brand-500);
+        }
+
+        .status-pill {
+            font-size: 0.72rem;
+            font-weight: 800;
+            padding: 2px 8px;
+            border-radius: 999px;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .pill-taken { background-color: var(--green-100); color: var(--green-800); }
+        .pill-due { background-color: var(--amber-100); color: var(--amber-800); }
+        .pill-overdue { background-color: var(--red-100); color: var(--red-800); }
+        .pill-upcoming { background-color: var(--bg-surface-alt); color: var(--text-secondary); border: 1px solid var(--border-color); }
+        .pill-skipped { background-color: var(--border-color); color: var(--text-secondary); }
+        .pill-prn { background-color: var(--indigo-100); color: var(--indigo-800); }
+
+        .dose-notes {
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+            margin-top: 4px;
+        }
+
+        .dose-actions {
+            display: grid;
+            grid-template-columns: 1fr 1.4fr;
+            gap: 8px;
+        }
+
+        .dose-actions.single-action {
+            grid-template-columns: 1fr;
+        }
+
+        /* ==========================================================================
+           6. FORMS & INPUTS
+           ========================================================================== */
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            margin-bottom: 14px;
+        }
+
+        .form-row-2 {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        label {
+            font-size: 0.75rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--text-secondary);
+        }
+
+        .input-control {
+            width: 100%;
+            min-height: 44px;
+            padding: 10px 12px;
+            border-radius: var(--radius-md);
+            border: 1.5px solid var(--border-strong);
+            outline: none;
+            transition: border-color 0.15s ease;
+        }
+
+        .input-control:focus {
+            border-color: var(--brand-600);
+        }
+
+        .time-slot-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 8px;
+        }
+
+        /* ==========================================================================
+           7. MODALS & FULL-SCREEN ALARM OVERLAY
+           ========================================================================== */
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 50;
+            background-color: rgba(15, 23, 42, 0.72);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            overflow-y: auto;
+        }
+
+        .modal-backdrop.open {
+            display: flex;
+        }
+
+        .modal-box {
+            background-color: var(--bg-surface);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-xl);
+            width: 100%;
+            max-width: 460px;
+            padding: 20px;
+            box-shadow: var(--shadow-lg);
+            max-height: 90vh;
+            overflow-y: auto;
+        }
+
+        .modal-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding-bottom: 12px;
+            margin-bottom: 14px;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        /* Full-Screen High-Visibility Alarm Overlay */
+        .alarm-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 100;
+            background: linear-gradient(160deg, #0f766e 0%, #0f172a 100%);
+            color: #ffffff;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+            text-align: center;
+        }
+
+        .alarm-overlay.open {
+            display: flex;
+        }
+
+        .alarm-pulse-ring {
+            width: 88px;
+            height: 88px;
+            border-radius: 50%;
+            background-color: rgba(251, 191, 36, 0.2);
+            border: 3px solid #fbbf24;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 20px;
+            animation: pulseRing 1.4s infinite ease-in-out;
+        }
+
+        @keyframes pulseRing {
+            0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.5); }
+            50% { transform: scale(1.08); box-shadow: 0 0 0 18px rgba(251, 191, 36, 0); }
+        }
+
+        .alarm-card {
+            background-color: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            border-radius: var(--radius-xl);
+            padding: 22px;
+            width: 100%;
+            max-width: 400px;
+            margin: 18px 0 26px 0;
+        }
+
+        .alarm-btn-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            width: 100%;
+            max-width: 400px;
+        }
+
+        /* Toast Banner */
+        .toast-banner {
+            position: fixed;
+            bottom: calc(74px + var(--safe-bottom));
+            left: 50%;
+            transform: translateX(-50%) translateY(20px);
+            z-index: 90;
+            background-color: #0f172a;
+            color: #ffffff;
+            padding: 10px 16px;
+            border-radius: 999px;
+            font-size: 0.82rem;
+            font-weight: 700;
+            box-shadow: var(--shadow-lg);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.22s ease, transform 0.22s ease;
+            max-width: 92vw;
+            text-align: center;
+            border: 1px solid #334155;
+        }
+
+        .toast-banner.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+
+        .filter-bar {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        .empty-box {
+            text-align: center;
+            padding: 28px 16px;
+            border: 1.5px dashed var(--border-strong);
+            border-radius: var(--radius-lg);
+            color: var(--text-muted);
+            font-size: 0.88rem;
+        }
+
+        .backup-textarea {
+            width: 100%;
+            min-height: 130px;
+            padding: 10px;
+            border-radius: var(--radius-md);
+            border: 1.5px solid var(--border-strong);
+            font-family: monospace;
+            font-size: 0.78rem;
+            resize: vertical;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- ======================================================================
+         TOP HEADER
+    ======================================================================= -->
+    <header class="app-header">
+        <div class="header-inner">
+            <div class="brand-wrap">
+                <div class="brand-logo" aria-hidden="true">
+                    <!-- Inline SVG Pill Icon -->
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/>
+                        <path d="m8.5 8.5 7 7"/>
+                    </svg>
+                </div>
+                <div>
+                    <div class="brand-title">MedTrack</div>
+                    <div id="live-clock" class="live-clock">--:--:--</div>
+                </div>
+            </div>
+
+            <div class="header-actions">
+                <button id="btn-sound-toggle" class="btn btn-sm sound-badge-off" onclick="toggleSoundUnlock()" title="Unlock and toggle WebView audio chimes">
+                    <svg id="icon-sound" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+                        <line x1="23" y1="9" x2="17" y2="15"/>
+                        <line x1="17" y1="9" x2="23" y2="15"/>
+                    </svg>
+                    <span id="label-sound">Sound Off</span>
+                </button>
+
+                <button class="btn btn-sm btn-amber" onclick="triggerTestAlarm()" title="Test full-screen alarm, chime, and vibration">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+                        <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+                    </svg>
+                    <span>Test Alarm</span>
+                </button>
+
+                <button class="btn btn-sm btn-secondary" onclick="setupNativeAlarmsFromButton()" title="Grant notification and exact-alarm permissions, then test a background alarm">
+                    <span>Alarm Setup</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ======================================================================
+         MAIN APPLICATION VIEWS
+    ======================================================================= -->
+    <main class="main-content">
+
+        <!-- ==================================================================
+             VIEW 1: TODAY
+        =================================================================== -->
+        <section id="view-today" class="view-section active" aria-label="Today's Schedule">
+            <!-- Today Summary Bar -->
+            <div class="card">
+                <div class="summary-grid">
+                    <div class="stat-box" style="border:none; box-shadow:none; padding:4px;">
+                        <div class="stat-label">Taken</div>
+                        <div id="stat-today-taken" class="stat-value" style="color: var(--green-700);">0</div>
+                    </div>
+                    <div class="stat-box" style="border:none; box-shadow:none; padding:4px;">
+                        <div class="stat-label">Remaining</div>
+                        <div id="stat-today-remaining" class="stat-value">0</div>
+                    </div>
+                    <div class="stat-box" style="border:none; box-shadow:none; padding:4px;">
+                        <div class="stat-label">Adherence</div>
+                        <div id="stat-today-adherence" class="stat-value" style="color: var(--brand-600);">100%</div>
+                    </div>
+                </div>
+                <div class="progress-track">
+                    <div id="today-progress-bar" class="progress-fill" style="width: 0%;"></div>
+                </div>
+            </div>
+
+            <!-- Scheduled Medications Section -->
+            <div class="section-header">
+                <div>
+                    <h2 class="section-title">Scheduled Medications</h2>
+                    <p id="today-date-label" class="section-subtitle">Today</p>
+                </div>
+                <button class="btn btn-sm btn-primary" onclick="openMedFormModal()">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    <span>Add Med</span>
+                </button>
+            </div>
+
+            <div id="today-scheduled-list" style="display:flex; flex-direction:column; gap:10px;">
+                <!-- Rendered dynamically -->
+            </div>
+
+            <!-- As-Needed (PRN) Medications Section -->
+            <div class="section-header" style="margin-top: 8px;">
+                <div>
+                    <h2 class="section-title">As-Needed (PRN) Medications</h2>
+                    <p class="section-subtitle">Quick-log doses taken on demand</p>
+                </div>
+                <button class="btn btn-sm btn-indigo" onclick="openQuickCustomPrnModal()">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    <span>Custom PRN</span>
+                </button>
+            </div>
+
+            <div id="today-prn-list" style="display:flex; flex-direction:column; gap:10px;">
+                <!-- Rendered dynamically -->
+            </div>
+        </section>
+
+        <!-- ==================================================================
+             VIEW 2: MEDICATIONS CABINET
+        =================================================================== -->
+        <section id="view-medications" class="view-section" aria-label="Medications Management">
+            <div class="section-header">
+                <div>
+                    <h2 class="section-title">My Medications</h2>
+                    <p class="section-subtitle">Manage prescriptions, times & active alarms</p>
+                </div>
+                <div style="display:flex; gap:8px;">
+                    <button id="btn-clear-samples" class="btn btn-sm btn-secondary" onclick="confirmClearSamples()" style="display:none;">
+                        Clear Samples
+                    </button>
+                    <button class="btn btn-sm btn-primary" onclick="openMedFormModal()">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                        <span>New Medication</span>
+                    </button>
+                </div>
+            </div>
+
+            <div id="medications-list" style="display:flex; flex-direction:column; gap:10px;">
+                <!-- Rendered dynamically -->
+            </div>
+        </section>
+
+        <!-- ==================================================================
+             VIEW 3: HISTORY & ANDROID APK BACKUP
+        =================================================================== -->
+        <section id="view-history" class="view-section" aria-label="History and Data Backup">
+            <!-- Adherence Overview -->
+            <div class="summary-grid" style="grid-template-columns: 1fr 1fr;">
+                <div class="stat-box">
+                    <div class="stat-label">Today's Adherence</div>
+                    <div id="hist-today-rate" class="stat-value" style="color: var(--brand-600);">100%</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-label">7-Day Adherence</div>
+                    <div id="hist-7day-rate" class="stat-value" style="color: var(--green-700);">100%</div>
+                </div>
+            </div>
+
+            <!-- Android APK Data Backup & Restore Card -->
+            <div class="card" style="display:flex; flex-direction:column; gap:12px;">
+                <div>
+                    <h2 class="section-title">Android App Backup & Restore</h2>
+                    <p class="section-subtitle">Save a JSON backup before updating or reinstalling your APK, or export logs as CSV.</p>
+                </div>
+
+                <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap:8px;">
+                    <button class="btn btn-primary" onclick="exportBackupJSON()">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                        <span>Export JSON</span>
+                    </button>
+                    <button class="btn btn-secondary" onclick="openImportModal()">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                        <span>Import JSON</span>
+                    </button>
+                    <button class="btn btn-secondary" onclick="exportLogsCSV()">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                        <span>Export CSV</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Filterable Dose History Log -->
+            <div class="section-header">
+                <h2 class="section-title">Dose History Log</h2>
+                <button class="btn btn-sm btn-danger" onclick="confirmClearAllLogs()">Clear Logs</button>
+            </div>
+
+            <div class="filter-bar">
+                <button id="filter-all" class="btn btn-sm btn-primary" onclick="setHistoryFilter('all')">All</button>
+                <button id="filter-taken" class="btn btn-sm btn-secondary" onclick="setHistoryFilter('taken')">Taken</button>
+                <button id="filter-skipped" class="btn btn-sm btn-secondary" onclick="setHistoryFilter('skipped')">Skipped</button>
+            </div>
+
+            <div id="history-log-list" style="display:flex; flex-direction:column; gap:8px;">
+                <!-- Rendered dynamically -->
+            </div>
+        </section>
+
+    </main>
+
+    <!-- ======================================================================
+         BOTTOM NAVIGATION BAR
+    ======================================================================= -->
+    <nav class="bottom-nav" aria-label="Primary Navigation">
+        <div class="bottom-nav-inner">
+            <button id="tab-today" class="nav-tab active" onclick="switchTab('today')">
+                <span id="nav-pending-badge" class="nav-badge" style="display:none;">0</span>
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
+                    <line x1="16" y1="2" x2="16" y2="6"/>
+                    <line x1="8" y1="2" x2="8" y2="6"/>
+                    <line x1="3" y1="10" x2="21" y2="10"/>
+                    <path d="m9 16 2 2 4-4"/>
+                </svg>
+                <span>Today</span>
+            </button>
+
+            <button id="tab-medications" class="nav-tab" onclick="switchTab('medications')">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/>
+                    <path d="m8.5 8.5 7 7"/>
+                </svg>
+                <span>Medications</span>
+            </button>
+
+            <button id="tab-history" class="nav-tab" onclick="switchTab('history')">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="10"/>
+                    <polyline points="12 6 12 12 16 14"/>
+                </svg>
+                <span>History & Backup</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- ======================================================================
+         MODAL 1: ADD / EDIT MEDICATION FORM
+    ======================================================================= -->
+    <div id="modal-med-form" class="modal-backdrop" role="dialog" aria-modal="true">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h3 id="med-form-title" class="section-title">Add Medication</h3>
+                <button class="btn btn-sm btn-secondary" onclick="closeModal('modal-med-form')" aria-label="Close">✕</button>
+            </div>
+
+            <form onsubmit="handleSaveMedication(event)">
+                <input type="hidden" id="edit-med-id">
+
+                <div class="form-group">
+                    <label for="input-med-name">Medication Name *</label>
+                    <input type="text" id="input-med-name" class="input-control" required placeholder="e.g., Amoxicillin, Vitamin D3">
+                </div>
+
+                <div class="form-row-2">
+                    <div class="form-group">
+                        <label for="input-med-dosage">Dosage *</label>
+                        <input type="text" id="input-med-dosage" class="input-control" required placeholder="e.g., 500mg, 1 pill">
+                    </div>
+
+                    <div class="form-group">
+                        <label for="input-med-type">Schedule Type</label>
+                        <select id="input-med-type" class="input-control" onchange="toggleMedTypeFields()">
+                            <option value="scheduled">Scheduled Daily</option>
+                            <option value="prn">As-Needed (PRN)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div id="scheduled-times-section" class="form-group">
+                    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:4px;">
+                        <label>Daily Reminder Times *</label>
+                        <button type="button" class="btn btn-sm btn-secondary" onclick="addTimeSlotInput('12:00')">+ Add Time</button>
+                    </div>
+                    <div id="time-slots-container"></div>
+                </div>
+
+                <div class="form-group">
+                    <label for="input-med-notes">Notes / Instructions</label>
+                    <input type="text" id="input-med-notes" class="input-control" placeholder="e.g., Take with food and water">
+                </div>
+
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:16px;">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('modal-med-form')">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save Medication</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ======================================================================
+         MODAL 2: QUICK CUSTOM PRN DOSE LOG
+    ======================================================================= -->
+    <div id="modal-custom-prn" class="modal-backdrop" role="dialog" aria-modal="true">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h3 class="section-title">Log Custom As-Needed Dose</h3>
+                <button class="btn btn-sm btn-secondary" onclick="closeModal('modal-custom-prn')">✕</button>
+            </div>
+
+            <form onsubmit="handleSaveCustomPrn(event)">
+                <div class="form-row-2">
+                    <div class="form-group">
+                        <label for="prn-custom-name">Medication *</label>
+                        <input type="text" id="prn-custom-name" class="input-control" required placeholder="e.g., Paracetamol">
+                    </div>
+                    <div class="form-group">
+                        <label for="prn-custom-dosage">Dosage *</label>
+                        <input type="text" id="prn-custom-dosage" class="input-control" required placeholder="e.g., 500mg">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label for="prn-custom-notes">Reason / Note</label>
+                    <input type="text" id="prn-custom-notes" class="input-control" placeholder="e.g., Headache">
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('modal-custom-prn')">Cancel</button>
+                    <button type="submit" class="btn btn-indigo">Log Dose Now</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ======================================================================
+         MODAL 3: JSON BACKUP EXPORT / IMPORT (ANDROID WEBVIEW FALLBACK SAFE)
+    ======================================================================= -->
+    <div id="modal-backup" class="modal-backdrop" role="dialog" aria-modal="true">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h3 id="backup-modal-title" class="section-title">JSON Backup</h3>
+                <button class="btn btn-sm btn-secondary" onclick="closeModal('modal-backup')">✕</button>
+            </div>
+
+            <div id="backup-export-pane" style="display:none; flex-direction:column; gap:10px;">
+                <p class="section-subtitle">
+                    A backup file download was attempted. If your Android WebView blocks file downloads, tap <strong>Copy JSON</strong> below and save it in your Notes or Google Keep!
+                </p>
+                <textarea id="export-json-text" class="backup-textarea" readonly></textarea>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                    <button class="btn btn-primary" onclick="copyExportJSON()">Copy JSON</button>
+                    <button class="btn btn-secondary" onclick="closeModal('modal-backup')">Done</button>
+                </div>
+            </div>
+
+            <div id="backup-import-pane" style="display:none; flex-direction:column; gap:10px;">
+                <p class="section-subtitle">
+                    Select a previously exported <code>.json</code> backup file OR paste your JSON backup text below:
+                </p>
+                <input type="file" id="import-file-picker" accept=".json,application/json" class="input-control" onchange="handleImportFileSelect(event)">
+                <textarea id="import-json-text" class="backup-textarea" placeholder='Paste backup JSON here: {"medications": [...], "logs": [...]}'></textarea>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                    <button class="btn btn-secondary" onclick="closeModal('modal-backup')">Cancel</button>
+                    <button class="btn btn-primary" onclick="processImportJSON()">Restore Data</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ======================================================================
+         MODAL 4: CUSTOM CONFIRMATION DIALOG (NO NATIVE confirm())
+    ======================================================================= -->
+    <div id="modal-confirm" class="modal-backdrop" role="dialog" aria-modal="true">
+        <div class="modal-box" style="max-width:380px;">
+            <div class="modal-header">
+                <h3 id="confirm-modal-title" class="section-title">Confirm</h3>
+                <button class="btn btn-sm btn-secondary" onclick="closeModal('modal-confirm')">✕</button>
+            </div>
+            <p id="confirm-modal-msg" style="font-size:0.9rem; color:var(--text-secondary); margin-bottom:18px;"></p>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                <button class="btn btn-secondary" onclick="closeModal('modal-confirm')">Cancel</button>
+                <button id="confirm-modal-yes" class="btn btn-danger">Confirm</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ======================================================================
+         FULL-SCREEN IN-APP ALARM OVERLAY MODAL
+    ======================================================================= -->
+    <div id="alarm-overlay" class="alarm-overlay" role="alertdialog" aria-modal="true">
+        <div class="alarm-pulse-ring">
+            <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+                <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+            </svg>
+        </div>
+
+        <div id="alarm-tag" style="font-size:0.78rem; font-weight:800; letter-spacing:0.1em; text-transform:uppercase; color:#fde68a;">
+            MEDICATION REMINDER
+        </div>
+        <h2 id="alarm-med-name" style="font-size:1.85rem; font-weight:900; margin-top:6px;">Medication Name</h2>
+
+        <div class="alarm-card">
+            <div id="alarm-med-dosage" style="font-size:1.25rem; font-weight:800; color:#5eead4;">500mg</div>
+            <div id="alarm-med-time" style="font-size:0.95rem; font-weight:700; margin-top:6px; color:#e2e8f0;">Scheduled: 08:00 AM</div>
+            <div id="alarm-med-notes" style="font-size:0.85rem; margin-top:8px; color:#cbd5e1;">Take with water</div>
+        </div>
+
+        <div class="alarm-btn-grid">
+            <button class="btn" style="background-color:rgba(255,255,255,0.16); color:#ffffff; border-color:rgba(255,255,255,0.3); min-height:54px; font-size:0.95rem;" onclick="snoozeCurrentAlarm()">
+                Snooze 10m
+            </button>
+            <button class="btn btn-green" style="min-height:54px; font-size:0.95rem;" onclick="markCurrentAlarmTaken()">
+                ✓ Mark Taken
+            </button>
+        </div>
+    </div>
+
+    <!-- ======================================================================
+         TOAST NOTIFICATION BANNER
+    ======================================================================= -->
+    <div id="toast-banner" class="toast-banner" role="status"></div>
+
+    <!-- ======================================================================
+         JAVASCRIPT ENGINE (100% SELF-CONTAINED)
+    ======================================================================= -->
+    <script>
+        // --------------------------------------------------------------------
+        // 1. STORAGE & APPLICATION STATE
+        // --------------------------------------------------------------------
+        const STORAGE_KEYS = {
+            MEDS: 'medtrack_apk_meds_v1',
+            LOGS: 'medtrack_apk_logs_v1',
+            SNOOZED: 'medtrack_apk_snoozed_v1',
+            TRIGGERED: 'medtrack_apk_triggered_v1',
+            SOUND_ENABLED: 'medtrack_apk_sound_v1'
+        };
+
+        let medications = [];
+        let logs = [];
+        let snoozedMap = {};     // "YYYY-MM-DD|medId|HH:MM" -> epoch ms
+        let triggeredMap = {};   // "YYYY-MM-DD|medId|HH:MM" -> true
+        let soundEnabled = false;
+        let audioCtx = null;
+        let alarmIntervalId = null;
+        let activeAlarmContext = null;
+        let historyFilter = 'all';
+
+        function loadAppState() {
+            try {
+                const rawMeds = localStorage.getItem(STORAGE_KEYS.MEDS);
+                const rawLogs = localStorage.getItem(STORAGE_KEYS.LOGS);
+                const rawSnoozed = localStorage.getItem(STORAGE_KEYS.SNOOZED);
+                const rawTriggered = localStorage.getItem(STORAGE_KEYS.TRIGGERED);
+                const rawSound = localStorage.getItem(STORAGE_KEYS.SOUND_ENABLED);
+
+                if (rawMeds === null) {
+                    // First launch: pre-populate with 2 realistic sample medications
+                    medications = [
+                        {
+                            id: 'sample-med-1',
+                            name: 'Vitamin D3',
+                            dosage: '2000 IU',
+                            type: 'scheduled',
+                            times: ['08:30'],
+                            notes: 'Take with breakfast',
+                            active: true,
+                            isSample: true
+                        },
+                        {
+                            id: 'sample-med-2',
+                            name: 'Ibuprofen',
+                            dosage: '400mg',
+                            type: 'prn',
+                            times: [],
+                            notes: 'As needed for pain or headache',
+                            active: true,
+                            isSample: true
+                        }
+                    ];
+                    saveAppState();
+                } else {
+                    medications = JSON.parse(rawMeds) || [];
+                }
+
+                logs = rawLogs ? JSON.parse(rawLogs) : [];
+                snoozedMap = rawSnoozed ? JSON.parse(rawSnoozed) : {};
+                triggeredMap = rawTriggered ? JSON.parse(rawTriggered) : {};
+                soundEnabled = rawSound === 'true';
+            } catch (e) {
+                console.error('Failed to read localStorage:', e);
+                showToast('Storage error: could not read saved data.');
+            }
+        }
+
+        function saveAppState() {
+            try {
+                localStorage.setItem(STORAGE_KEYS.MEDS, JSON.stringify(medications));
+                localStorage.setItem(STORAGE_KEYS.LOGS, JSON.stringify(logs));
+                localStorage.setItem(STORAGE_KEYS.SNOOZED, JSON.stringify(snoozedMap));
+                localStorage.setItem(STORAGE_KEYS.TRIGGERED, JSON.stringify(triggeredMap));
+                localStorage.setItem(STORAGE_KEYS.SOUND_ENABLED, String(soundEnabled));
+            } catch (e) {
+                console.error('Failed to write localStorage:', e);
+                showToast('Warning: Unable to save to local storage.');
+            }
+            scheduleNativeAlarms();
+        }
+
+        // --------------------------------------------------------------------
+        // 2. DATE & TIME HELPERS
+        // --------------------------------------------------------------------
+        function getDateStr(dateObj = new Date()) {
+            const y = dateObj.getFullYear();
+            const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+            const d = String(dateObj.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        }
+
+        function formatTime12(time24) {
+            if (!time24) return '';
+            const [hStr, mStr] = time24.split(':');
+            let h = parseInt(hStr, 10);
+            const suffix = h >= 12 ? 'PM' : 'AM';
+            h = h % 12 || 12;
+            return `${h}:${mStr} ${suffix}`;
+        }
+
+        function formatIsoTime(iso) {
+            if (!iso) return '';
+            const d = new Date(iso);
+            return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        }
+
+        function formatReadableDate(dateStr) {
+            const [y, m, d] = dateStr.split('-').map(Number);
+            const dt = new Date(y, m - 1, d);
+            return dt.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+        }
+
+        function timeToMinutes(time24) {
+            const [h, m] = time24.split(':').map(Number);
+            return h * 60 + m;
+        }
+
+        function escapeHTML(str) {
+            if (!str) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        // --------------------------------------------------------------------
+        // 3. ANDROID WEBVIEW AUDIO SYNTHESIZER, VIBRATION & NOTIFICATION API
+        // --------------------------------------------------------------------
+        function unlockAudioContext() {
+            try {
+                if (!audioCtx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) {
+                        audioCtx = new AudioCtx();
+                    }
+                }
+                if (audioCtx && audioCtx.state === 'suspended') {
+                    audioCtx.resume();
+                }
+            } catch (e) {
+                console.warn('AudioContext init error:', e);
+            }
+        }
+
+        function toggleSoundUnlock() {
+            unlockAudioContext();
+            soundEnabled = !soundEnabled;
+            saveAppState();
+            updateSoundButtonUI();
+
+            if (soundEnabled) {
+                playSynthesizedChime();
+                if (navigator.vibrate) {
+                    try { navigator.vibrate(80); } catch (e) {}
+                }
+                // Optional safe Notification API request if supported by WebView
+                if ('Notification' in window && Notification.permission === 'default') {
+                    try { Notification.requestPermission(); } catch (e) {}
+                }
+                showToast('Alarm sound & vibration enabled!');
+            } else {
+                showToast('Alarm sound muted (visual & vibration alerts active).');
+            }
+        }
+
+        function updateSoundButtonUI() {
+            const btn = document.getElementById('btn-sound-toggle');
+            const label = document.getElementById('label-sound');
+            const icon = document.getElementById('icon-sound');
+
+            if (soundEnabled) {
+                btn.className = 'btn btn-sm sound-badge-on';
+                label.textContent = 'Sound On';
+                icon.innerHTML = '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>';
+            } else {
+                btn.className = 'btn btn-sm sound-badge-off';
+                label.textContent = 'Sound Off';
+                icon.innerHTML = '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>';
+            }
+        }
+
+        function playSynthesizedChime() {
+            if (!soundEnabled) return;
+            try {
+                unlockAudioContext();
+                if (!audioCtx) return;
+
+                const now = audioCtx.currentTime;
+                const notes = [587.33, 739.99, 880.00]; // D5 - F#5 - A5 pleasant chime
+                notes.forEach((freq, index) => {
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(freq, now + index * 0.16);
+
+                    gain.gain.setValueAtTime(0.001, now + index * 0.16);
+                    gain.gain.exponentialRampToValueAtTime(0.28, now + index * 0.16 + 0.03);
+                    gain.gain.exponentialRampToValueAtTime(0.0001, now + index * 0.16 + 0.65);
+
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start(now + index * 0.16);
+                    osc.stop(now + index * 0.16 + 0.7);
+                });
+            } catch (e) {
+                console.warn('Chime playback failed:', e);
+            }
+        }
+
+        function triggerVibrationPulse() {
+            if ('vibrate' in navigator) {
+                try {
+                    navigator.vibrate([350, 150, 350, 150, 500]);
+                } catch (e) {}
+            }
+        }
+
+        function startAlarmLoop() {
+            stopAlarmLoop();
+            playSynthesizedChime();
+            triggerVibrationPulse();
+            alarmIntervalId = setInterval(() => {
+                playSynthesizedChime();
+                triggerVibrationPulse();
+            }, 3400);
+        }
+
+        function stopAlarmLoop() {
+            if (alarmIntervalId) {
+                clearInterval(alarmIntervalId);
+                alarmIntervalId = null;
+            }
+            if ('vibrate' in navigator) {
+                try { navigator.vibrate(0); } catch (e) {}
+            }
+        }
+
+        function sendSafeSystemNotification(title, body) {
+            if ('Notification' in window && Notification.permission === 'granted') {
+                try {
+                    new Notification(title, { body });
+                } catch (e) {}
+            }
+        }
+
+        // --------------------------------------------------------------------
+        // 4. ALARM ENGINE & FULL-SCREEN OVERLAY
+        // --------------------------------------------------------------------
+        function checkScheduledAlarms() {
+            const now = new Date();
+            const todayStr = getDateStr(now);
+            const currentHHMM = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+            const nowMs = now.getTime();
+
+            for (const med of medications) {
+                if (!med.active || med.type !== 'scheduled') continue;
+
+                for (const time24 of med.times) {
+                    const key = `${todayStr}|${med.id}|${time24}`;
+                    const alreadyLogged = logs.some(
+                        l => !l.isPrn && l.date === todayStr && l.medId === med.id && l.scheduledTime === time24
+                    );
+                    if (alreadyLogged) continue;
+
+                    // Check snoozed trigger
+                    if (snoozedMap[key] && nowMs >= snoozedMap[key]) {
+                        delete snoozedMap[key];
+                        saveAppState();
+                        openAlarmOverlay({
+                            isTest: false,
+                            medId: med.id,
+                            medName: med.name,
+                            dosage: med.dosage,
+                            notes: med.notes,
+                            scheduledTime: time24,
+                            date: todayStr
+                        });
+                        return;
+                    }
+
+                    // Check exact minute trigger
+                    if (time24 === currentHHMM && !triggeredMap[key]) {
+                        triggeredMap[key] = true;
+                        saveAppState();
+                        openAlarmOverlay({
+                            isTest: false,
+                            medId: med.id,
+                            medName: med.name,
+                            dosage: med.dosage,
+                            notes: med.notes,
+                            scheduledTime: time24,
+                            date: todayStr
+                        });
+                        return;
+                    }
+                }
+            }
+        }
+
+        function triggerTestAlarm() {
+            unlockAudioContext();
+            if (!soundEnabled) {
+                soundEnabled = true;
+                saveAppState();
+                updateSoundButtonUI();
+            }
+
+            const sample = medications[0] || {
+                id: 'test-med',
+                name: 'Vitamin D3',
+                dosage: '2000 IU',
+                notes: 'Take with breakfast'
+            };
+
+            const now = new Date();
+            const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+            openAlarmOverlay({
+                isTest: true,
+                medId: sample.id,
+                medName: sample.name,
+                dosage: sample.dosage,
+                notes: sample.notes || 'Test alarm verification',
+                scheduledTime: hhmm,
+                date: getDateStr(now)
+            });
+        }
+
+        function openAlarmOverlay(context) {
+            activeAlarmContext = context;
+            document.getElementById('alarm-tag').textContent = context.isTest ? 'TEST ALARM PREVIEW' : 'MEDICATION REMINDER';
+            document.getElementById('alarm-med-name').textContent = context.medName;
+            document.getElementById('alarm-med-dosage').textContent = context.dosage;
+            document.getElementById('alarm-med-time').textContent = `Scheduled: ${formatTime12(context.scheduledTime)}`;
+            document.getElementById('alarm-med-notes').textContent = context.notes || 'Follow prescription instructions';
+
+            document.getElementById('alarm-overlay').classList.add('open');
+            startAlarmLoop();
+            sendSafeSystemNotification(
+                `MedTrack: ${context.medName}`,
+                `Take ${context.dosage} (${formatTime12(context.scheduledTime)})`
+            );
+        }
+
+        function closeAlarmOverlay() {
+            stopAlarmLoop();
+            document.getElementById('alarm-overlay').classList.remove('open');
+            activeAlarmContext = null;
+        }
+
+        function snoozeCurrentAlarm() {
+            if (!activeAlarmContext) return;
+            if (!activeAlarmContext.isTest) {
+                const key = `${activeAlarmContext.date}|${activeAlarmContext.medId}|${activeAlarmContext.scheduledTime}`;
+                snoozedMap[key] = Date.now() + 10 * 60 * 1000;
+                saveAppState();
+            }
+            showToast(`Snoozed ${activeAlarmContext.medName} for 10 minutes.`);
+            closeAlarmOverlay();
+        }
+
+        function markCurrentAlarmTaken() {
+            if (!activeAlarmContext) return;
+            if (activeAlarmContext.isTest) {
+                showToast('Test alarm dismissed!');
+                closeAlarmOverlay();
+                return;
+            }
+            logScheduledDose(
+                activeAlarmContext.medId,
+                activeAlarmContext.scheduledTime,
+                'taken',
+                activeAlarmContext.date
+            );
+            closeAlarmOverlay();
+        }
+
+        // --------------------------------------------------------------------
+        // 5. DOSE LOGGING ACTIONS (SCHEDULED & PRN)
+        // --------------------------------------------------------------------
+        function logScheduledDose(medId, scheduledTime, status, dateStr = getDateStr()) {
+            const med = medications.find(m => m.id === medId);
+            if (!med) return;
+
+            logs = logs.filter(
+                l => !( !l.isPrn && l.date === dateStr && l.medId === medId && l.scheduledTime === scheduledTime )
+            );
+
+            const key = `${dateStr}|${medId}|${scheduledTime}`;
+            delete snoozedMap[key];
+
+            logs.unshift({
+                id: 'log-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+                date: dateStr,
+                medId: med.id,
+                medName: med.name,
+                dosage: med.dosage,
+                scheduledTime: scheduledTime,
+                status: status,
+                isPrn: false,
+                timestamp: new Date().toISOString(),
+                notes: med.notes || ''
+            });
+
+            saveAppState();
+            renderAll();
+            showToast(
+                status === 'taken'
+                    ? `✓ Taken: ${med.name} at ${formatIsoTime(new Date().toISOString())}`
+                    : `Skipped: ${med.name} (${formatTime12(scheduledTime)})`
+            );
+        }
+
+        function undoScheduledDose(medId, scheduledTime, dateStr = getDateStr()) {
+            logs = logs.filter(
+                l => !( !l.isPrn && l.date === dateStr && l.medId === medId && l.scheduledTime === scheduledTime )
+            );
+            saveAppState();
+            renderAll();
+            showToast('Dose reset to pending.');
+        }
+
+        function quickLogPrnMedication(medId) {
+            const med = medications.find(m => m.id === medId);
+            if (!med) return;
+
+            const now = new Date();
+            logs.unshift({
+                id: 'log-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+                date: getDateStr(now),
+                medId: med.id,
+                medName: med.name,
+                dosage: med.dosage,
+                scheduledTime: null,
+                status: 'taken',
+                isPrn: true,
+                timestamp: now.toISOString(),
+                notes: med.notes || ''
+            });
+
+            saveAppState();
+            renderAll();
+            showToast(`✓ Logged PRN dose: ${med.name} (${med.dosage})`);
+        }
+
+        function openQuickCustomPrnModal() {
+            document.getElementById('prn-custom-name').value = '';
+            document.getElementById('prn-custom-dosage').value = '';
+            document.getElementById('prn-custom-notes').value = '';
+            openModal('modal-custom-prn');
+        }
+
+        function handleSaveCustomPrn(e) {
+            e.preventDefault();
+            const name = document.getElementById('prn-custom-name').value.trim();
+            const dosage = document.getElementById('prn-custom-dosage').value.trim();
+            const notes = document.getElementById('prn-custom-notes').value.trim();
+            if (!name || !dosage) return;
+
+            const now = new Date();
+            logs.unshift({
+                id: 'log-' + Date.now(),
+                date: getDateStr(now),
+                medId: 'custom-prn',
+                medName: name,
+                dosage: dosage,
+                scheduledTime: null,
+                status: 'taken',
+                isPrn: true,
+                timestamp: now.toISOString(),
+                notes: notes
+            });
+
+            saveAppState();
+            renderAll();
+            closeModal('modal-custom-prn');
+            showToast(`✓ Logged PRN dose: ${name} (${dosage})`);
+        }
+
+        // --------------------------------------------------------------------
+        // 6. RENDERING VIEWS
+        // --------------------------------------------------------------------
+        function getTodayScheduledItems() {
+            const now = new Date();
+            const todayStr = getDateStr(now);
+            const nowMinutes = now.getHours() * 60 + now.getMinutes();
+
+            const items = [];
+            medications.forEach(med => {
+                if (!med.active || med.type !== 'scheduled') return;
+                med.times.forEach(time24 => {
+                    const log = logs.find(
+                        l => !l.isPrn && l.date === todayStr && l.medId === med.id && l.scheduledTime === time24
+                    );
+                    const schedMinutes = timeToMinutes(time24);
+                    const diff = schedMinutes - nowMinutes;
+
+                    let state = 'upcoming';
+                    if (log) {
+                        state = log.status; // 'taken' or 'skipped'
+                    } else if (diff < -15) {
+                        state = 'overdue';
+                    } else if (diff <= 30) {
+                        state = 'due-soon';
+                    }
+
+                    items.push({ med, time24, schedMinutes, log, state });
+                });
+            });
+
+            items.sort((a, b) => a.schedMinutes - b.schedMinutes);
+            return items;
+        }
+
+        function renderAll() {
+            renderTodayView();
+            renderMedicationsView();
+            renderHistoryView();
+        }
+
+        function renderTodayView() {
+            const todayStr = getDateStr();
+            document.getElementById('today-date-label').textContent = formatReadableDate(todayStr);
+
+            const items = getTodayScheduledItems();
+            const total = items.length;
+            const takenCount = items.filter(i => i.state === 'taken').length;
+            const remainingCount = items.filter(i => !i.log).length;
+            const adherence = total > 0 ? Math.round((takenCount / total) * 100) : 100;
+
+            document.getElementById('stat-today-taken').textContent = takenCount;
+            document.getElementById('stat-today-remaining').textContent = remainingCount;
+            document.getElementById('stat-today-adherence').textContent = `${adherence}%`;
+            document.getElementById('today-progress-bar').style.width = `${total > 0 ? adherence : 0}%`;
+
+            const badge = document.getElementById('nav-pending-badge');
+            if (remainingCount > 0) {
+                badge.style.display = 'inline-block';
+                badge.textContent = remainingCount;
+            } else {
+                badge.style.display = 'none';
+            }
+
+            // Scheduled List
+            const schedContainer = document.getElementById('today-scheduled-list');
+            if (items.length === 0) {
+                schedContainer.innerHTML = `<div class="empty-box">No active scheduled medications for today.<br>Tap <strong>+ Add Med</strong> above to set up daily reminders.</div>`;
+            } else {
+                schedContainer.innerHTML = items.map(item => {
+                    const { med, time24, log, state } = item;
+
+                    let cardClass = 'dose-card';
+                    let pillHTML = `<span class="status-pill pill-upcoming">Upcoming</span>`;
+
+                    if (state === 'taken') {
+                        cardClass += ' state-taken';
+                        pillHTML = `<span class="status-pill pill-taken">✓ Taken ${formatIsoTime(log.timestamp)}</span>`;
+                    } else if (state === 'due-soon') {
+                        cardClass += ' state-due-soon';
+                        pillHTML = `<span class="status-pill pill-due">Due Soon</span>`;
+                    } else if (state === 'overdue') {
+                        cardClass += ' state-overdue';
+                        pillHTML = `<span class="status-pill pill-overdue">Overdue</span>`;
+                    } else if (state === 'skipped') {
+                        cardClass += ' state-skipped';
+                        pillHTML = `<span class="status-pill pill-skipped">Skipped</span>`;
+                    }
+
+                    const actionsHTML = log
+                        ? `<div class="dose-actions single-action">
+                               <button class="btn btn-sm btn-secondary" onclick="undoScheduledDose('${med.id}', '${time24}')">Undo</button>
+                           </div>`
+                        : `<div class="dose-actions">
+                               <button class="btn btn-secondary" onclick="logScheduledDose('${med.id}', '${time24}', 'skipped')">Skip</button>
+                               <button class="btn btn-green" onclick="logScheduledDose('${med.id}', '${time24}', 'taken')">✓ Take</button>
+                           </div>`;
+
+                    return `
+                        <div class="${cardClass}">
+                            <div class="dose-top">
+                                <div class="dose-info">
+                                    <div class="dose-name-row">
+                                        <span class="dose-name">${escapeHTML(med.name)}</span>
+                                        <span class="dosage-tag">${escapeHTML(med.dosage)}</span>
+                                        ${pillHTML}
+                                    </div>
+                                    ${med.notes ? `<div class="dose-notes">${escapeHTML(med.notes)}</div>` : ''}
+                                </div>
+                                <div class="time-pill">${formatTime12(time24)}</div>
+                            </div>
+                            ${actionsHTML}
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            // As-Needed (PRN) Medications List
+            const prnMeds = medications.filter(m => m.active && m.type === 'prn');
+            const prnContainer = document.getElementById('today-prn-list');
+            const customPrnLogsToday = logs.filter(l => l.isPrn && l.date === todayStr && l.medId === 'custom-prn');
+
+            if (prnMeds.length === 0 && customPrnLogsToday.length === 0) {
+                prnContainer.innerHTML = `<div class="empty-box">No As-Needed (PRN) medications configured.</div>`;
+            } else {
+                const prnCardsHTML = prnMeds.map(med => {
+                    const medLogsToday = logs.filter(l => l.isPrn && l.date === todayStr && l.medId === med.id);
+                    const lastLog = logs.find(l => l.isPrn && l.medId === med.id);
+                    const lastTakenText = lastLog
+                        ? `Last taken: ${formatReadableDate(lastLog.date)} at ${formatIsoTime(lastLog.timestamp)}`
+                        : 'Never taken yet';
+
+                    return `
+                        <div class="dose-card">
+                            <div class="dose-top">
+                                <div class="dose-info">
+                                    <div class="dose-name-row">
+                                        <span class="dose-name">${escapeHTML(med.name)}</span>
+                                        <span class="dosage-tag">${escapeHTML(med.dosage)}</span>
+                                        <span class="status-pill pill-prn">${medLogsToday.length} today</span>
+                                    </div>
+                                    <div class="dose-notes">${lastTakenText}${med.notes ? ' • ' + escapeHTML(med.notes) : ''}</div>
+                                </div>
+                                <button class="btn btn-sm btn-indigo" onclick="quickLogPrnMedication('${med.id}')">+ Log Dose</button>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+
+                const customCardsHTML = customPrnLogsToday.map(l => `
+                    <div class="dose-card state-taken">
+                        <div class="dose-top">
+                            <div class="dose-info">
+                                <div class="dose-name-row">
+                                    <span class="dose-name">${escapeHTML(l.medName)}</span>
+                                    <span class="dosage-tag">${escapeHTML(l.dosage)}</span>
+                                    <span class="status-pill pill-taken">✓ Taken ${formatIsoTime(l.timestamp)}</span>
+                                </div>
+                                ${l.notes ? `<div class="dose-notes">${escapeHTML(l.notes)}</div>` : ''}
+                            </div>
+                        </div>
+                    </div>
+                `).join('');
+
+                prnContainer.innerHTML = prnCardsHTML + customCardsHTML;
+            }
+        }
+
+        function renderMedicationsView() {
+            const list = document.getElementById('medications-list');
+            const clearSampleBtn = document.getElementById('btn-clear-samples');
+            const hasSamples = medications.some(m => m.isSample);
+            clearSampleBtn.style.display = hasSamples ? 'inline-flex' : 'none';
+
+            if (medications.length === 0) {
+                list.innerHTML = `<div class="empty-box">Your medication cabinet is empty.<br>Tap <strong>+ New Medication</strong> to add one.</div>`;
+                return;
+            }
+
+            list.innerHTML = medications.map(med => {
+                const scheduleText = med.type === 'scheduled'
+                    ? med.times.map(t => formatTime12(t)).join(' • ')
+                    : 'As-Needed (PRN)';
+
+                const statusBadge = med.active
+                    ? `<span class="status-pill pill-taken">Active</span>`
+                    : `<span class="status-pill pill-skipped">Paused</span>`;
+
+                return `
+                    <div class="card" style="opacity:${med.active ? '1' : '0.68'}; display:flex; flex-direction:column; gap:12px;">
+                        <div class="dose-top">
+                            <div class="dose-info">
+                                <div class="dose-name-row">
+                                    <span class="dose-name">${escapeHTML(med.name)}</span>
+                                    <span class="dosage-tag">${escapeHTML(med.dosage)}</span>
+                                    ${statusBadge}
+                                </div>
+                                <div class="dose-notes" style="font-weight:700; color:var(--brand-600); margin-top:6px;">
+                                    ${escapeHTML(scheduleText)}
+                                </div>
+                                ${med.notes ? `<div class="dose-notes">${escapeHTML(med.notes)}</div>` : ''}
+                            </div>
+                        </div>
+
+                        <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:8px;">
+                            <button class="btn btn-sm btn-secondary" onclick="toggleMedicationActive('${med.id}')">
+                                ${med.active ? 'Pause' : 'Resume'}
+                            </button>
+                            <button class="btn btn-sm btn-secondary" onclick="openMedFormModal('${med.id}')">
+                                Edit
+                            </button>
+                            <button class="btn btn-sm btn-danger" onclick="confirmDeleteMedication('${med.id}')">
+                                Delete
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderHistoryView() {
+            // Adherence stats
+            const todayItems = getTodayScheduledItems();
+            const todayTotal = todayItems.length;
+            const todayTaken = todayItems.filter(i => i.state === 'taken').length;
+            const todayRate = todayTotal > 0 ? Math.round((todayTaken / todayTotal) * 100) : 100;
+            document.getElementById('hist-today-rate').textContent = `${todayRate}%`;
+
+            const sevenDaysAgo = new Date();
+            sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+            const cutoffStr = getDateStr(sevenDaysAgo);
+            const recentSchedLogs = logs.filter(l => !l.isPrn && l.date >= cutoffStr);
+            const recentTaken = recentSchedLogs.filter(l => l.status === 'taken').length;
+            const sevenDayRate = recentSchedLogs.length > 0
+                ? Math.round((recentTaken / recentSchedLogs.length) * 100)
+                : todayRate;
+            document.getElementById('hist-7day-rate').textContent = `${sevenDayRate}%`;
+
+            // Filtered Logs
+            let filtered = logs;
+            if (historyFilter === 'taken') {
+                filtered = logs.filter(l => l.status === 'taken');
+            } else if (historyFilter === 'skipped') {
+                filtered = logs.filter(l => l.status === 'skipped');
+            }
+
+            const container = document.getElementById('history-log-list');
+            if (filtered.length === 0) {
+                container.innerHTML = `<div class="empty-box">No dose history records found for this filter.</div>`;
+                return;
+            }
+
+            container.innerHTML = filtered.map(l => {
+                let badge = `<span class="status-pill pill-taken">✓ Taken</span>`;
+                if (l.isPrn) {
+                    badge = `<span class="status-pill pill-prn">PRN Taken</span>`;
+                } else if (l.status === 'skipped') {
+                    badge = `<span class="status-pill pill-skipped">Skipped</span>`;
+                }
+
+                const schedInfo = l.isPrn ? 'As-Needed' : `Sched ${formatTime12(l.scheduledTime)}`;
+
+                return `
+                    <div class="card" style="padding:12px 14px; display:flex; align-items:center; justify-content:space-between; gap:10px;">
+                        <div class="dose-info">
+                            <div class="dose-name-row">
+                                <span class="dose-name" style="font-size:0.92rem;">${escapeHTML(l.medName)}</span>
+                                <span class="dosage-tag">${escapeHTML(l.dosage)}</span>
+                                ${badge}
+                            </div>
+                            <div class="dose-notes">
+                                ${formatReadableDate(l.date)} • Logged ${formatIsoTime(l.timestamp)} • ${schedInfo}
+                            </div>
+                        </div>
+                        <button class="btn btn-sm btn-secondary" onclick="deleteHistoryEntry('${l.id}')" aria-label="Delete log entry">✕</button>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // --------------------------------------------------------------------
+        // 7. MEDICATION CRUD & FORM HANDLERS
+        // --------------------------------------------------------------------
+        function openMedFormModal(medId = null) {
+            const container = document.getElementById('time-slots-container');
+            container.innerHTML = '';
+
+            if (medId) {
+                const med = medications.find(m => m.id === medId);
+                if (!med) return;
+                document.getElementById('med-form-title').textContent = 'Edit Medication';
+                document.getElementById('edit-med-id').value = med.id;
+                document.getElementById('input-med-name').value = med.name;
+                document.getElementById('input-med-dosage').value = med.dosage;
+                document.getElementById('input-med-type').value = med.type;
+                document.getElementById('input-med-notes').value = med.notes || '';
+
+                if (med.times && med.times.length > 0) {
+                    med.times.forEach(t => addTimeSlotInput(t));
+                } else {
+                    addTimeSlotInput('08:00');
+                }
+            } else {
+                document.getElementById('med-form-title').textContent = 'Add Medication';
+                document.getElementById('edit-med-id').value = '';
+                document.getElementById('input-med-name').value = '';
+                document.getElementById('input-med-dosage').value = '';
+                document.getElementById('input-med-type').value = 'scheduled';
+                document.getElementById('input-med-notes').value = '';
+                addTimeSlotInput('08:00');
+            }
+
+            toggleMedTypeFields();
+            openModal('modal-med-form');
+        }
+
+        function toggleMedTypeFields() {
+            const type = document.getElementById('input-med-type').value;
+            document.getElementById('scheduled-times-section').style.display =
+                type === 'scheduled' ? 'flex' : 'none';
+        }
+
+        function addTimeSlotInput(val = '12:00') {
+            const container = document.getElementById('time-slots-container');
+            const row = document.createElement('div');
+            row.className = 'time-slot-row';
+            row.innerHTML = `
+                <input type="time" class="input-control med-time-val" value="${val}" required>
+                <button type="button" class="btn btn-sm btn-danger" onclick="removeTimeSlotInput(this)">✕</button>
+            `;
+            container.appendChild(row);
+        }
+
+        function removeTimeSlotInput(btn) {
+            const container = document.getElementById('time-slots-container');
+            if (container.children.length > 1) {
+                btn.parentElement.remove();
+            } else {
+                showToast('At least one reminder time is required.');
+            }
+        }
+
+        function handleSaveMedication(e) {
+            e.preventDefault();
+            const id = document.getElementById('edit-med-id').value;
+            const name = document.getElementById('input-med-name').value.trim();
+            const dosage = document.getElementById('input-med-dosage').value.trim();
+            const type = document.getElementById('input-med-type').value;
+            const notes = document.getElementById('input-med-notes').value.trim();
+
+            let times = [];
+            if (type === 'scheduled') {
+                const inputs = Array.from(document.querySelectorAll('.med-time-val'));
+                times = [...new Set(inputs.map(i => i.value).filter(Boolean))].sort();
+                if (times.length === 0) {
+                    showToast('Please add at least one time.');
+                    return;
+                }
+            }
+
+            if (id) {
+                const idx = medications.findIndex(m => m.id === id);
+                if (idx !== -1) {
+                    medications[idx] = {
+                        ...medications[idx],
+                        name,
+                        dosage,
+                        type,
+                        times,
+                        notes,
+                        isSample: false
+                    };
+                }
+                showToast(`Updated ${name}`);
+            } else {
+                medications.push({
+                    id: 'med-' + Date.now(),
+                    name,
+                    dosage,
+                    type,
+                    times,
+                    notes,
+                    active: true,
+                    isSample: false
+                });
+                showToast(`Added ${name}`);
+            }
+
+            saveAppState();
+            renderAll();
+            closeModal('modal-med-form');
+        }
+
+        function toggleMedicationActive(medId) {
+            const med = medications.find(m => m.id === medId);
+            if (!med) return;
+            med.active = !med.active;
+            saveAppState();
+            renderAll();
+            showToast(med.active ? `Resumed ${med.name}` : `Paused ${med.name}`);
+        }
+
+        function confirmDeleteMedication(medId) {
+            const med = medications.find(m => m.id === medId);
+            if (!med) return;
+            openConfirmDialog(
+                'Delete Medication',
+                `Delete "${med.name} (${med.dosage})"? Your past dose history will remain preserved.`,
+                () => {
+                    medications = medications.filter(m => m.id !== medId);
+                    saveAppState();
+                    renderAll();
+                    showToast(`Deleted ${med.name}`);
+                }
+            );
+        }
+
+        function confirmClearSamples() {
+            openConfirmDialog(
+                'Clear Sample Medications',
+                'Remove the pre-loaded sample medications?',
+                () => {
+                    medications = medications.filter(m => !m.isSample);
+                    saveAppState();
+                    renderAll();
+                    showToast('Sample medications removed.');
+                }
+            );
+        }
+
+        // --------------------------------------------------------------------
+        // 8. HISTORY & ANDROID APK JSON / CSV BACKUP & RESTORE
+        // --------------------------------------------------------------------
+        function setHistoryFilter(filter) {
+            historyFilter = filter;
+            ['all', 'taken', 'skipped'].forEach(f => {
+                const btn = document.getElementById(`filter-${f}`);
+                btn.className = f === filter ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-secondary';
+            });
+            renderHistoryView();
+        }
+
+        function deleteHistoryEntry(logId) {
+            logs = logs.filter(l => l.id !== logId);
+            saveAppState();
+            renderAll();
+            showToast('Entry removed.');
+        }
+
+        function confirmClearAllLogs() {
+            if (logs.length === 0) {
+                showToast('History log is already empty.');
+                return;
+            }
+            openConfirmDialog(
+                'Clear All Dose Logs',
+                'Permanently erase all dose history logs? Your medication list will not be deleted.',
+                () => {
+                    logs = [];
+                    saveAppState();
+                    renderAll();
+                    showToast('All dose logs cleared.');
+                }
+            );
+        }
+
+        function exportBackupJSON() {
+            const payload = {
+                app: 'MedTrack-Android-APK',
+                version: 1,
+                exportedAt: new Date().toISOString(),
+                medications,
+                logs
+            };
+            const jsonStr = JSON.stringify(payload, null, 2);
+
+            // Attempt standard blob file download (works in modern WebViews with download listener)
+            try {
+                const blob = new Blob([jsonStr], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `MedTrack_Backup_${getDateStr()}.json`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+            } catch (e) {
+                console.warn('Blob download fallback triggered:', e);
+            }
+
+            // Always show copyable JSON modal so Android WebViews blocking downloads still succeed 100%
+            document.getElementById('backup-modal-title').textContent = 'Export JSON Backup';
+            document.getElementById('backup-export-pane').style.display = 'flex';
+            document.getElementById('backup-import-pane').style.display = 'none';
+            document.getElementById('export-json-text').value = jsonStr;
+            openModal('modal-backup');
+        }
+
+        function copyExportJSON() {
+            const textarea = document.getElementById('export-json-text');
+            textarea.select();
+            textarea.setSelectionRange(0, 999999);
+            try {
+                document.execCommand('copy');
+                showToast('✓ JSON backup copied to clipboard!');
+            } catch (e) {
+                showToast('Select the text above and tap Copy.');
+            }
+        }
+
+        function openImportModal() {
+            document.getElementById('backup-modal-title').textContent = 'Import JSON Backup';
+            document.getElementById('backup-export-pane').style.display = 'none';
+            document.getElementById('backup-import-pane').style.display = 'flex';
+            document.getElementById('import-file-picker').value = '';
+            document.getElementById('import-json-text').value = '';
+            openModal('modal-backup');
+        }
+
+        function handleImportFileSelect(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                document.getElementById('import-json-text').value = e.target.result || '';
+            };
+            reader.readAsText(file);
+        }
+
+        function processImportJSON() {
+            const raw = document.getElementById('import-json-text').value.trim();
+            if (!raw) {
+                showToast('Please select a JSON file or paste backup JSON first.');
+                return;
+            }
+
+            try {
+                const parsed = JSON.parse(raw);
+                if (!parsed || !Array.isArray(parsed.medications) || !Array.isArray(parsed.logs)) {
+                    showToast('Invalid backup format: missing medications or logs.');
+                    return;
+                }
+
+                medications = parsed.medications;
+                logs = parsed.logs;
+                saveAppState();
+                renderAll();
+                closeModal('modal-backup');
+                showToast(`✓ Restored ${medications.length} medications & ${logs.length} logs!`);
+            } catch (e) {
+                showToast('Invalid JSON syntax. Please check your backup text.');
+            }
+        }
+
+        function exportLogsCSV() {
+            if (logs.length === 0) {
+                showToast('No dose logs to export yet.');
+                return;
+            }
+
+            const headers = ['Date', 'Medication', 'Dosage', 'Type', 'Scheduled', 'Status', 'Logged At', 'Notes'];
+            const rows = logs.map(l => [
+                l.date,
+                `"${(l.medName || '').replace(/"/g, '""')}"`,
+                `"${(l.dosage || '').replace(/"/g, '""')}"`,
+                l.isPrn ? 'PRN' : 'Scheduled',
+                l.scheduledTime || 'N/A',
+                l.status.toUpperCase(),
+                `"${new Date(l.timestamp).toLocaleString()}"`,
+                `"${(l.notes || '').replace(/"/g, '""')}"`
+            ]);
+
+            const csv = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+            try {
+                const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `MedTrack_Logs_${getDateStr()}.csv`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+                showToast('CSV export started.');
+            } catch (e) {
+                showToast('CSV download blocked by WebView. Use Export JSON instead.');
+            }
+        }
+
+        // --------------------------------------------------------------------
+        // 8b. NATIVE BACKGROUND ALARMS (Capacitor Local Notifications)
+        // Schedules real Android alarms (exact, Doze-proof) so reminders fire
+        // when the app is closed, backgrounded or the screen is off.
+        // In a normal browser this module does nothing.
+        // --------------------------------------------------------------------
+        const NATIVE_CHANNEL = 'medtrack-alarms-v1';
+        const NATIVE_HORIZON_DAYS = 14;
+        const NATIVE_MAX_ALARMS = 400;   // Android caps pending alarms (~500)
+        let nativeReady = false;
+        let nativeTimer = null;
+
+        function getLN() {
+            try {
+                const cap = window.Capacitor;
+                if (cap && cap.isNativePlatform && cap.isNativePlatform() &&
+                    cap.Plugins && cap.Plugins.LocalNotifications) {
+                    return cap.Plugins.LocalNotifications;
+                }
+            } catch (e) {}
+            return null;
+        }
+
+        function hashId(str) {
+            let h = 5381;
+            for (let i = 0; i < str.length; i++) h = ((h * 33) ^ str.charCodeAt(i)) >>> 0;
+            return (h % 2147480000) + 1;
+        }
+
+        async function initNativeAlarms(interactive) {
+            const LN = getLN();
+            if (!LN) return false;
+            try {
+                let perm = await LN.checkPermissions();
+                if (perm.display !== 'granted') perm = await LN.requestPermissions();
+                if (perm.display !== 'granted') {
+                    showToast('Notifications are blocked. Enable them in Android Settings > Apps > MedTrack.');
+                    return false;
+                }
+
+                await LN.createChannel({
+                    id: NATIVE_CHANNEL,
+                    name: 'Medication alarms',
+                    description: 'Dose reminders',
+                    importance: 5,
+                    visibility: 1,
+                    vibration: true,
+                    lights: true
+                });
+
+                await LN.registerActionTypes({
+                    types: [{
+                        id: 'DOSE',
+                        actions: [
+                            { id: 'taken', title: 'Taken' },
+                            { id: 'snooze', title: 'Snooze 10 min' }
+                        ]
+                    }]
+                });
+
+                if (!nativeReady) {
+                    LN.addListener('localNotificationActionPerformed', handleNativeAction);
+                    nativeReady = true;
+                }
+
+                // Android 12+: exact alarms need a special permission
+                try {
+                    const ex = await LN.checkExactNotificationSetting();
+                    if (ex.exact_alarm !== 'granted') {
+                        if (interactive) {
+                            showToast('Allow "Alarms & reminders" for MedTrack, then come back.');
+                            await LN.changeExactNotificationSetting();
+                        } else {
+                            showToast('Tap "Alarm Setup" to allow exact alarms.');
+                        }
+                    }
+                } catch (e) { /* older Android: not needed */ }
+
+                await scheduleNativeAlarmsNow();
+                return true;
+            } catch (e) {
+                console.warn('Native alarm init failed:', e);
+                return false;
+            }
+        }
+
+        function scheduleNativeAlarms() {
+            if (!nativeReady) return;
+            if (nativeTimer) clearTimeout(nativeTimer);
+            nativeTimer = setTimeout(scheduleNativeAlarmsNow, 400);
+        }
+
+        async function scheduleNativeAlarmsNow() {
+            const LN = getLN();
+            if (!LN || !nativeReady) return;
+            try {
+                const pending = await LN.getPending();
+                const keep = (pending.notifications || []).filter(n => n.id !== 2147483000);
+                if (keep.length) await LN.cancel({ notifications: keep.map(n => ({ id: n.id })) });
+
+                const now = new Date();
+                const nowMs = now.getTime();
+                let items = [];
+
+                for (let d = 0; d < NATIVE_HORIZON_DAYS; d++) {
+                    const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + d);
+                    const dateStr = getDateStr(day);
+                    for (const med of medications) {
+                        if (!med.active || med.type !== 'scheduled') continue;
+                        for (const t of med.times) {
+                            const [h, m] = t.split(':').map(Number);
+                            const at = new Date(day.getFullYear(), day.getMonth(), day.getDate(), h, m, 0, 0);
+                            if (at.getTime() <= nowMs) continue;
+                            const done = logs.some(l => !l.isPrn && l.date === dateStr &&
+                                l.medId === med.id && l.scheduledTime === t);
+                            if (done) continue;
+                            items.push({ at, dateStr, med, t, snooze: false });
+                        }
+                    }
+                }
+
+                for (const [key, ms] of Object.entries(snoozedMap)) {
+                    if (ms <= nowMs) continue;
+                    const [dateStr, medId, t] = key.split('|');
+                    const med = medications.find(x => x.id === medId);
+                    if (!med || !med.active) continue;
+                    items.push({ at: new Date(ms), dateStr, med, t, snooze: true });
+                }
+
+                items.sort((a, b) => a.at - b.at);
+                items = items.slice(0, NATIVE_MAX_ALARMS);
+                if (!items.length) return;
+
+                const used = new Set();
+                const notifications = items.map(it => {
+                    let id = hashId(`${it.dateStr}|${it.med.id}|${it.t}|${it.snooze ? 's' : 'n'}`);
+                    while (used.has(id)) id = (id % 2147479000) + 1;
+                    used.add(id);
+                    return {
+                        id,
+                        title: `💊 ${it.med.name}`,
+                        body: `Take ${it.med.dosage} (${formatTime12(it.t)})${it.snooze ? ' - snoozed reminder' : ''}`,
+                        channelId: NATIVE_CHANNEL,
+                        actionTypeId: 'DOSE',
+                        schedule: { at: it.at, allowWhileIdle: true },
+                        extra: { medId: it.med.id, time: it.t, date: it.dateStr }
+                    };
+                });
+                await LN.schedule({ notifications });
+            } catch (e) {
+                console.warn('Native alarm scheduling failed:', e);
+            }
+        }
+
+        function handleNativeAction(ev) {
+            try {
+                const extra = (ev.notification && ev.notification.extra) || {};
+                if (!extra.medId) return;
+                const med = medications.find(m => m.id === extra.medId);
+                if (!med) return;
+                const key = `${extra.date}|${extra.medId}|${extra.time}`;
+
+                if (ev.actionId === 'taken') {
+                    logScheduledDose(extra.medId, extra.time, 'taken', extra.date);
+                } else if (ev.actionId === 'snooze') {
+                    snoozedMap[key] = Date.now() + 10 * 60 * 1000;
+                    saveAppState();
+                    showToast(`Snoozed ${med.name} for 10 minutes.`);
+                } else {
+                    const done = logs.some(l => !l.isPrn && l.date === extra.date &&
+                        l.medId === extra.medId && l.scheduledTime === extra.time);
+                    if (!done) {
+                        openAlarmOverlay({
+                            isTest: false, medId: med.id, medName: med.name,
+                            dosage: med.dosage, notes: med.notes,
+                            scheduledTime: extra.time, date: extra.date
+                        });
+                    }
+                }
+            } catch (e) {
+                console.warn('Notification action failed:', e);
+            }
+        }
+
+        async function setupNativeAlarmsFromButton() {
+            const LN = getLN();
+            if (!LN) {
+                showToast('Background alarms only work in the installed Android app.');
+                return;
+            }
+            const ok = await initNativeAlarms(true);
+            if (!ok) return;
+            try {
+                await LN.schedule({ notifications: [{
+                    id: 2147483000,
+                    title: '💊 MedTrack test alarm',
+                    body: 'Background alarms are working.',
+                    channelId: NATIVE_CHANNEL,
+                    schedule: { at: new Date(Date.now() + 20000), allowWhileIdle: true }
+                }]});
+                showToast('Test alarm in 20 seconds. Lock your screen or close the app now!');
+            } catch (e) {
+                showToast('Could not schedule the test alarm.');
+            }
+        }
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') scheduleNativeAlarms();
+        });
+
+        // --------------------------------------------------------------------
+        // 9. NAVIGATION, MODALS, TOAST & CLOCK HEARTBEAT
+        // --------------------------------------------------------------------
+        function switchTab(tabName) {
+            ['today', 'medications', 'history'].forEach(t => {
+                document.getElementById(`view-${t}`).classList.toggle('active', t === tabName);
+                document.getElementById(`tab-${t}`).classList.toggle('active', t === tabName);
+            });
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function openModal(id) {
+            document.getElementById(id).classList.add('open');
+        }
+
+        function closeModal(id) {
+            document.getElementById(id).classList.remove('open');
+        }
+
+        function openConfirmDialog(title, message, onConfirm) {
+            document.getElementById('confirm-modal-title').textContent = title;
+            document.getElementById('confirm-modal-msg').textContent = message;
+            const yesBtn = document.getElementById('confirm-modal-yes');
+            yesBtn.onclick = () => {
+                onConfirm();
+                closeModal('modal-confirm');
+            };
+            openModal('modal-confirm');
+        }
+
+        let toastTimer = null;
+        function showToast(msg) {
+            const el = document.getElementById('toast-banner');
+            el.textContent = msg;
+            el.classList.add('show');
+            if (toastTimer) clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                el.classList.remove('show');
+            }, 3000);
+        }
+
+        function tickClock() {
+            const now = new Date();
+            document.getElementById('live-clock').textContent = now.toLocaleTimeString([], {
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit'
+            });
+
+            if (now.getSeconds() % 5 === 0) {
+                checkScheduledAlarms();
+                renderTodayView();
+            }
+        }
+
+        // Unlock AudioContext on first touch anywhere in Android WebView
+        document.addEventListener('touchstart', unlockAudioContext, { once: true, passive: true });
+        document.addEventListener('click', unlockAudioContext, { once: true });
+
+        window.addEventListener('DOMContentLoaded', () => {
+            loadAppState();
+            updateSoundButtonUI();
+            renderAll();
+            tickClock();
+            setInterval(tickClock, 1000);
+            initNativeAlarms(false);
+        });
+    </script>
+</body>
+</html>
