@@ -793,6 +793,25 @@
              VIEW 1: TODAY
         =================================================================== -->
         <section id="view-today" class="view-section active" aria-label="Today's Schedule">
+            <!-- Day navigation / calendar -->
+            <div class="card">
+                <div style="display:flex; align-items:center; gap:8px;">
+                    <button class="btn btn-secondary" style="padding:8px 16px; font-size:1.2rem;" onclick="shiftViewDate(-1)" aria-label="Previous day">&lsaquo;</button>
+                    <input type="date" id="view-date-input" onchange="handleViewDateChange(this.value)"
+                        style="flex:1; min-width:0; min-height:44px; padding:0 10px; text-align:center; font-weight:700; border:1px solid var(--border-strong); border-radius:12px;">
+                    <button class="btn btn-secondary" style="padding:8px 16px; font-size:1.2rem;" onclick="shiftViewDate(1)" aria-label="Next day">&rsaquo;</button>
+                </div>
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-top:10px;">
+                    <button id="btn-jump-today" class="btn btn-sm btn-primary" style="display:none;" onclick="jumpToToday()">Jump to today</button>
+                    <label style="font-size:0.8rem; font-weight:600; color:var(--text-muted); margin-left:auto;">
+                        New day starts at
+                        <select id="day-start-select" onchange="handleDayStartChange(this.value)"
+                            style="font-size:0.85rem; padding:6px 8px; border:1px solid var(--border-strong); border-radius:8px;"></select>
+                    </label>
+                </div>
+                <p id="day-nav-note" class="section-subtitle" style="display:none; margin-top:8px;"></p>
+            </div>
+
             <!-- Today Summary Bar -->
             <div class="card">
                 <div class="summary-grid">
@@ -1153,7 +1172,8 @@
             LOGS: 'medtrack_apk_logs_v1',
             SNOOZED: 'medtrack_apk_snoozed_v1',
             TRIGGERED: 'medtrack_apk_triggered_v1',
-            SOUND_ENABLED: 'medtrack_apk_sound_v1'
+            SOUND_ENABLED: 'medtrack_apk_sound_v1',
+            DAY_START: 'medtrack_apk_daystart_v1'
         };
 
         let medications = [];
@@ -1161,6 +1181,8 @@
         let snoozedMap = {};     // "YYYY-MM-DD|medId|HH:MM" -> epoch ms
         let triggeredMap = {};   // "YYYY-MM-DD|medId|HH:MM" -> true
         let soundEnabled = false;
+        let dayStartHour = 4;    // the 'day' only rolls over at this hour (0 = midnight)
+        let viewDate = null;     // null = follow today; otherwise 'YYYY-MM-DD' chosen on the calendar
         let audioCtx = null;
         let alarmIntervalId = null;
         let activeAlarmContext = null;
@@ -1207,6 +1229,8 @@
                 snoozedMap = rawSnoozed ? JSON.parse(rawSnoozed) : {};
                 triggeredMap = rawTriggered ? JSON.parse(rawTriggered) : {};
                 soundEnabled = rawSound === 'true';
+                const rawDayStart = localStorage.getItem(STORAGE_KEYS.DAY_START);
+                if (rawDayStart !== null && !isNaN(parseInt(rawDayStart, 10))) dayStartHour = parseInt(rawDayStart, 10);
             } catch (e) {
                 console.error('Failed to read localStorage:', e);
                 showToast('Storage error: could not read saved data.');
@@ -1220,6 +1244,7 @@
                 localStorage.setItem(STORAGE_KEYS.SNOOZED, JSON.stringify(snoozedMap));
                 localStorage.setItem(STORAGE_KEYS.TRIGGERED, JSON.stringify(triggeredMap));
                 localStorage.setItem(STORAGE_KEYS.SOUND_ENABLED, String(soundEnabled));
+                localStorage.setItem(STORAGE_KEYS.DAY_START, String(dayStartHour));
             } catch (e) {
                 console.error('Failed to write localStorage:', e);
                 showToast('Warning: Unable to save to local storage.');
@@ -1235,6 +1260,21 @@
             const m = String(dateObj.getMonth() + 1).padStart(2, '0');
             const d = String(dateObj.getDate()).padStart(2, '0');
             return `${y}-${m}-${d}`;
+        }
+
+        // The 'logical today' stays on yesterday until dayStartHour, so doses
+        // taken after midnight can still be logged against the day they belong to.
+        function getLogicalToday(now = new Date()) {
+            return getDateStr(new Date(now.getTime() - dayStartHour * 3600000));
+        }
+
+        function getViewDate() {
+            return viewDate || getLogicalToday();
+        }
+
+        function shiftDate(dateStr, n) {
+            const [y, m, d] = dateStr.split('-').map(Number);
+            return getDateStr(new Date(y, m - 1, d + n));
         }
 
         function formatTime12(time24) {
@@ -1402,6 +1442,23 @@
             const currentHHMM = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
             const nowMs = now.getTime();
 
+            // Snoozed alarms are keyed by their original date, so check every entry
+            // (this keeps working after midnight).
+            for (const [skey, ms] of Object.entries(snoozedMap)) {
+                if (nowMs < ms) continue;
+                const [sDate, sMedId, sTime] = skey.split('|');
+                const sMed = medications.find(m => m.id === sMedId);
+                const sLogged = logs.some(l => !l.isPrn && l.date === sDate && l.medId === sMedId && l.scheduledTime === sTime);
+                delete snoozedMap[skey];
+                saveAppState();
+                if (!sMed || !sMed.active || sLogged || nowMs - ms > 12 * 3600000) continue;
+                openAlarmOverlay({
+                    isTest: false, medId: sMed.id, medName: sMed.name, dosage: sMed.dosage,
+                    notes: sMed.notes, scheduledTime: sTime, date: sDate
+                });
+                return;
+            }
+
             for (const med of medications) {
                 if (!med.active || med.type !== 'scheduled') continue;
 
@@ -1528,7 +1585,7 @@
         // --------------------------------------------------------------------
         // 5. DOSE LOGGING ACTIONS (SCHEDULED & PRN)
         // --------------------------------------------------------------------
-        function logScheduledDose(medId, scheduledTime, status, dateStr = getDateStr()) {
+        function logScheduledDose(medId, scheduledTime, status, dateStr = getLogicalToday()) {
             const med = medications.find(m => m.id === medId);
             if (!med) return;
 
@@ -1561,7 +1618,7 @@
             );
         }
 
-        function undoScheduledDose(medId, scheduledTime, dateStr = getDateStr()) {
+        function undoScheduledDose(medId, scheduledTime, dateStr = getLogicalToday()) {
             logs = logs.filter(
                 l => !( !l.isPrn && l.date === dateStr && l.medId === medId && l.scheduledTime === scheduledTime )
             );
@@ -1577,7 +1634,7 @@
             const now = new Date();
             logs.unshift({
                 id: 'log-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
-                date: getDateStr(now),
+                date: getViewDate(),
                 medId: med.id,
                 medName: med.name,
                 dosage: med.dosage,
@@ -1610,7 +1667,7 @@
             const now = new Date();
             logs.unshift({
                 id: 'log-' + Date.now(),
-                date: getDateStr(now),
+                date: getViewDate(),
                 medId: 'custom-prn',
                 medName: name,
                 dosage: dosage,
@@ -1630,20 +1687,23 @@
         // --------------------------------------------------------------------
         // 6. RENDERING VIEWS
         // --------------------------------------------------------------------
-        function getTodayScheduledItems() {
-            const now = new Date();
-            const todayStr = getDateStr(now);
-            const nowMinutes = now.getHours() * 60 + now.getMinutes();
-
+        function buildItemsForDate(dateStr, now, beforeMinutes) {
+            const [y, mo, d] = dateStr.split('-').map(Number);
             const items = [];
             medications.forEach(med => {
                 if (!med.active || med.type !== 'scheduled') return;
+                if (!med.createdDate) med.createdDate = getDateStr();
                 med.times.forEach(time24 => {
-                    const log = logs.find(
-                        l => !l.isPrn && l.date === todayStr && l.medId === med.id && l.scheduledTime === time24
-                    );
                     const schedMinutes = timeToMinutes(time24);
-                    const diff = schedMinutes - nowMinutes;
+                    if (beforeMinutes != null && schedMinutes >= beforeMinutes) return;
+                    const log = logs.find(
+                        l => !l.isPrn && l.date === dateStr && l.medId === med.id && l.scheduledTime === time24
+                    );
+                    // Don't invent 'missed' doses for days before the medication existed
+                    if (!log && dateStr < med.createdDate) return;
+
+                    const [h, m] = time24.split(':').map(Number);
+                    const diff = (new Date(y, mo - 1, d, h, m).getTime() - now.getTime()) / 60000;
 
                     let state = 'upcoming';
                     if (log) {
@@ -1653,13 +1713,88 @@
                     } else if (diff <= 30) {
                         state = 'due-soon';
                     }
-
-                    items.push({ med, time24, schedMinutes, log, state });
+                    items.push({ med, time24, schedMinutes, log, state, dateStr });
                 });
             });
-
-            items.sort((a, b) => a.schedMinutes - b.schedMinutes);
             return items;
+        }
+
+        // forceToday = ignore the calendar selection (used for the nav badge)
+        function getTodayScheduledItems(forceToday = false) {
+            const now = new Date();
+            const logicalToday = getLogicalToday(now);
+            const dateStr = forceToday ? logicalToday : getViewDate();
+
+            let items = buildItemsForDate(dateStr, now, null);
+
+            // Grace window after midnight: also show the new calendar day's early-morning doses
+            const realToday = getDateStr(now);
+            if (dateStr === logicalToday && realToday !== logicalToday && dayStartHour > 0) {
+                items = items.concat(buildItemsForDate(realToday, now, dayStartHour * 60));
+            }
+
+            items.sort((a, b) => (a.dateStr === b.dateStr ? 0 : (a.dateStr < b.dateStr ? -1 : 1)) || a.schedMinutes - b.schedMinutes);
+            return items;
+        }
+
+        // ---- Calendar / day navigation ----
+        function shiftViewDate(n) {
+            handleViewDateChange(shiftDate(getViewDate(), n));
+        }
+
+        function handleViewDateChange(val) {
+            if (!val) return;
+            viewDate = (val === getLogicalToday()) ? null : val;
+            renderAll();
+        }
+
+        function jumpToToday() {
+            viewDate = null;
+            renderAll();
+        }
+
+        function handleDayStartChange(val) {
+            dayStartHour = parseInt(val, 10) || 0;
+            saveAppState();
+            renderAll();
+            showToast(dayStartHour === 0
+                ? 'Day now rolls over at midnight.'
+                : `Day now rolls over at ${formatTime12(String(dayStartHour).padStart(2, '0') + ':00')}.`);
+        }
+
+        function updateDayNavUI() {
+            const input = document.getElementById('view-date-input');
+            const sel = document.getElementById('day-start-select');
+            const note = document.getElementById('day-nav-note');
+            const jump = document.getElementById('btn-jump-today');
+            const vd = getViewDate();
+            if (input && input.value !== vd) input.value = vd;
+            if (sel) {
+                if (!sel.options.length) {
+                    for (let h = 0; h <= 6; h++) {
+                        const o = document.createElement('option');
+                        o.value = h;
+                        o.textContent = h === 0 ? 'Midnight' : formatTime12(String(h).padStart(2, '0') + ':00');
+                        sel.appendChild(o);
+                    }
+                }
+                sel.value = String(dayStartHour);
+            }
+            if (jump) jump.style.display = viewDate ? 'inline-flex' : 'none';
+
+            const now = new Date();
+            let msg = '';
+            if (viewDate) {
+                msg = viewDate < getLogicalToday()
+                    ? 'Viewing a past day. You can still log, skip or undo doses here.'
+                    : 'Viewing a future day.';
+            } else if (getDateStr(now) !== getLogicalToday(now)) {
+                msg = `It's past midnight, so still showing ${formatReadableDate(getLogicalToday(now))}. Today starts at ${formatTime12(String(dayStartHour).padStart(2, '0') + ':00')}.`;
+            }
+            if (note) {
+                note.textContent = msg;
+                note.style.display = msg ? 'block' : 'none';
+            }
         }
 
         function renderAll() {
@@ -1669,8 +1804,11 @@
         }
 
         function renderTodayView() {
-            const todayStr = getDateStr();
-            document.getElementById('today-date-label').textContent = formatReadableDate(todayStr);
+            const todayStr = getViewDate();
+            const isLogicalToday = !viewDate;
+            document.getElementById('today-date-label').textContent =
+                (isLogicalToday ? 'Today · ' : '') + formatReadableDate(todayStr);
+            updateDayNavUI();
 
             const items = getTodayScheduledItems();
             const total = items.length;
@@ -1684,9 +1822,11 @@
             document.getElementById('today-progress-bar').style.width = `${total > 0 ? adherence : 0}%`;
 
             const badge = document.getElementById('nav-pending-badge');
-            if (remainingCount > 0) {
+            const badgeCount = isLogicalToday ? remainingCount
+                : getTodayScheduledItems(true).filter(i => !i.log).length;
+            if (badgeCount > 0) {
                 badge.style.display = 'inline-block';
-                badge.textContent = remainingCount;
+                badge.textContent = badgeCount;
             } else {
                 badge.style.display = 'none';
             }
@@ -1694,7 +1834,7 @@
             // Scheduled List
             const schedContainer = document.getElementById('today-scheduled-list');
             if (items.length === 0) {
-                schedContainer.innerHTML = `<div class="empty-box">No active scheduled medications for today.<br>Tap <strong>+ Add Med</strong> above to set up daily reminders.</div>`;
+                schedContainer.innerHTML = `<div class="empty-box">No scheduled doses for this day.<br>Tap <strong>+ Add Med</strong> above to set up daily reminders.</div>`;
             } else {
                 schedContainer.innerHTML = items.map(item => {
                     const { med, time24, log, state } = item;
@@ -1718,11 +1858,11 @@
 
                     const actionsHTML = log
                         ? `<div class="dose-actions single-action">
-                               <button class="btn btn-sm btn-secondary" onclick="undoScheduledDose('${med.id}', '${time24}')">Undo</button>
+                               <button class="btn btn-sm btn-secondary" onclick="undoScheduledDose('${med.id}', '${time24}', '${item.dateStr}')">Undo</button>
                            </div>`
                         : `<div class="dose-actions">
-                               <button class="btn btn-secondary" onclick="logScheduledDose('${med.id}', '${time24}', 'skipped')">Skip</button>
-                               <button class="btn btn-green" onclick="logScheduledDose('${med.id}', '${time24}', 'taken')">✓ Take</button>
+                               <button class="btn btn-secondary" onclick="logScheduledDose('${med.id}', '${time24}', 'skipped', '${item.dateStr}')">Skip</button>
+                               <button class="btn btn-green" onclick="logScheduledDose('${med.id}', '${time24}', 'taken', '${item.dateStr}')">✓ Take</button>
                            </div>`;
 
                     return `
@@ -1736,7 +1876,7 @@
                                     </div>
                                     ${med.notes ? `<div class="dose-notes">${escapeHTML(med.notes)}</div>` : ''}
                                 </div>
-                                <div class="time-pill">${formatTime12(time24)}</div>
+                                <div class="time-pill">${formatTime12(time24)}${item.dateStr !== todayStr ? ` · ${escapeHTML(formatReadableDate(item.dateStr))}` : ''}</div>
                             </div>
                             ${actionsHTML}
                         </div>
@@ -1766,7 +1906,7 @@
                                     <div class="dose-name-row">
                                         <span class="dose-name">${escapeHTML(med.name)}</span>
                                         <span class="dosage-tag">${escapeHTML(med.dosage)}</span>
-                                        <span class="status-pill pill-prn">${medLogsToday.length} today</span>
+                                        <span class="status-pill pill-prn">${medLogsToday.length} ${isLogicalToday ? 'today' : 'this day'}</span>
                                     </div>
                                     <div class="dose-notes">${lastTakenText}${med.notes ? ' • ' + escapeHTML(med.notes) : ''}</div>
                                 </div>
@@ -2010,7 +2150,8 @@
                     times,
                     notes,
                     active: true,
-                    isSample: false
+                    isSample: false,
+                    createdDate: getDateStr()
                 });
                 showToast(`Added ${name}`);
             }
